@@ -1,7 +1,7 @@
 from bioservices import KEGG
 import csv
 import os
-import datetime
+from pathlib import Path
 
 # Initialize KEGG client
 kegg = KEGG()
@@ -47,9 +47,8 @@ for name, kegg_id in mouse_inflammation_pathways.items():
     except Exception as e:
         print(f"Error fetching {name}: {e}")
 
-# Create a unique timestamp-based directory
-timestamp = datetime.datetime.now().strftime("%Y%m%d_%H%M%S")
-output_dir = f"/Mm Census gget Query/Accessory Data"
+# Save outputs beside this script
+output_dir = Path(__file__).resolve().parent
 
 # Create the directory if it doesn't exist
 os.makedirs(output_dir, exist_ok=True)
