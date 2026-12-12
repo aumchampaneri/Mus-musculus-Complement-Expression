@@ -27,6 +27,9 @@ gene_symbols = biomart.drop_duplicates("ensembl_gene_id").set_index(
     "ensembl_gene_id"
 )["external_gene_name"]
 
+# Use the same complement gene mapping as the original UMAP script
+alignment = pd.read_csv(accessory_dir / "kegg_biomart_alignment.csv")
+
 # Load in backed mode to avoid reading the entire brain expression matrix into RAM
 adata = sc.read_h5ad(
     project_dir / "Data Files" / "Mouse_Census_Brain_PP.h5ad", backed="r"
@@ -79,11 +82,27 @@ for name, group in populations.items():
     if not subset.var_names.is_unique:
         raise ValueError("Ensembl feature identifiers are not unique")
 
-    # Prefer Census gene symbols when available, otherwise use BioMart
+    # Prefer BioMart symbols: gget's ensembl=True may leave feature_name as an ID.
     symbols = subset.var_names.to_series().map(gene_symbols)
     if "feature_name" in subset.var:
-        symbols = subset.var["feature_name"].replace("", np.nan).fillna(symbols)
+        census_symbols = subset.var["feature_name"].astype("string").replace("", pd.NA)
+        symbols = symbols.fillna(census_symbols)
     subset.var["gene_symbol"] = symbols.fillna(subset.var_names.to_series()).astype(str)
+
+    # Resolve complement genes using the same mapping as the original plots.
+    for gene in ["Cfh", "C3"]:
+        candidates = alignment.loc[alignment["gene"] == gene, "ensembl_gene_id"]
+        matches = subset.var_names.intersection(candidates.dropna().astype(str))
+        if len(matches) != 1:
+            raise ValueError(f"{gene}: expected one mapped feature, found {list(matches)}; "
+                             f"alignment candidates: {candidates.tolist()}")
+        subset.var.loc[matches[0], "gene_symbol"] = gene
+
+    # Use unique display labels for plotting, retaining the original gene symbols.
+    labels = subset.var["gene_symbol"].copy()
+    duplicates = labels.duplicated(keep=False)
+    labels.loc[duplicates] = labels.loc[duplicates] + " (" + labels.index[duplicates] + ")"
+    subset.var["gene_label"] = labels
     print(f"{subset.n_obs:,} cells and {subset.n_vars:,} genes")
 
     # Keep Ensembl IDs as the index and resolve symbols explicitly
@@ -98,6 +117,7 @@ for name, group in populations.items():
     complement_ids = [get_gene_id(gene) for gene in ["Cfh", "C3"]]
     if any(gene is None for gene in complement_ids):
         raise ValueError("Cfh or C3 could not be uniquely mapped to an Ensembl ID")
+    print("Complement gene IDs:", dict(zip(["Cfh", "C3"], complement_ids)))
 
     # Select variable genes separately within each population.
     # Exclude Cfh and C3 from PCA, but retain them for marker and expression plots.
@@ -146,7 +166,7 @@ for name, group in populations.items():
     markers.to_csv(accessory_dir / f"{name}_subcluster_markers.csv", index=False)
 
     sc.pl.rank_genes_groups_dotplot(
-        subset, groupby="leiden", n_genes=5, gene_symbols="gene_symbol",
+        subset, groupby="leiden", n_genes=5, gene_symbols="gene_label",
         standard_scale="var", use_raw=False, show=False
     )
     plt.savefig(figures_dir / f"{name}_top_markers.pdf", bbox_inches="tight")
@@ -157,11 +177,11 @@ for name, group in populations.items():
     for label, genes in marker_genes[name].items():
         ids = [gene_id for gene in genes if (gene_id := get_gene_id(gene)) is not None]
         if ids:
-            available_markers[label] = ids
+            available_markers[label] = subset.var.loc[ids, "gene_label"].tolist()
 
     if available_markers:
         sc.pl.dotplot(subset, available_markers, groupby="leiden",
-                      gene_symbols="gene_symbol", standard_scale="var",
+                      gene_symbols="gene_label", standard_scale="var",
                       use_raw=False, show=False)
         plt.savefig(figures_dir / f"{name}_canonical_markers.pdf", bbox_inches="tight")
         plt.close("all")
@@ -172,8 +192,8 @@ for name, group in populations.items():
     plt.savefig(figures_dir / f"{name}_Cfh_C3_expression.pdf", bbox_inches="tight")
     plt.close("all")
 
-    sc.pl.dotplot(subset, complement_ids, groupby="leiden",
-                  gene_symbols="gene_symbol", use_raw=False, show=False)
+    sc.pl.dotplot(subset, subset.var.loc[complement_ids, "gene_label"].tolist(),
+                  groupby="leiden", gene_symbols="gene_label", use_raw=False, show=False)
     plt.savefig(figures_dir / f"{name}_Cfh_C3_dotplot.pdf", bbox_inches="tight")
     plt.close("all")
 
