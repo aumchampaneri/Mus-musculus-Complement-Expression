@@ -1,0 +1,245 @@
+import scanpy as sc
+import pandas as pd
+import numpy as np
+import yaml
+import matplotlib.pyplot as plt
+import scipy.sparse
+from pathlib import Path
+
+project_dir = Path(__file__).resolve().parent
+accessory_dir = project_dir / "Accessory Data"
+figures_dir = project_dir / "figures"
+figures_dir.mkdir(parents=True, exist_ok=True)
+
+# Clustering parameters (adjust resolution after reviewing the marker plots)
+resolution = 0.5
+random_seed = 42
+
+# Use the original cell type groupings
+with open(accessory_dir / "Cell Type Groupings.yaml") as file:
+    cell_type_groups = yaml.safe_load(file)
+
+# Use the complete BioMart annotation, not just the complement pathway genes
+biomart = pd.read_csv(accessory_dir / "biomart_mmusculus.csv").dropna(
+    subset=["ensembl_gene_id", "external_gene_name"]
+)
+gene_symbols = biomart.drop_duplicates("ensembl_gene_id").set_index(
+    "ensembl_gene_id"
+)["external_gene_name"]
+
+# Load in backed mode to avoid reading the entire brain expression matrix into RAM
+adata = sc.read_h5ad(
+    project_dir / "Data Files" / "Mouse_Census_Brain_PP.h5ad", backed="r"
+)
+
+populations = {
+    "Microglia": "Microglia and Brain-Resident Macrophages",
+    "Vasculature": "Vascular and Meningeal Cells"
+}
+
+# Candidate markers for interpreting the subclusters
+marker_genes = {
+    "Microglia": {
+        "Homeostatic": ["P2ry12", "Tmem119", "Sall1", "Cx3cr1", "Hexb"],
+        "Reactive-like": ["Apoe", "Trem2", "Lpl", "Cst7", "Spp1"],
+        "Interferon": ["Isg15", "Ifit1", "Ifit3", "Irf7"],
+        "Proliferative": ["Mki67", "Top2a"],
+        "Inflammatory": ["Il1b", "Ccl3", "Ccl4"],
+        "Border macrophage": ["Mrc1", "Lyve1", "Cd163", "Pf4", "Ms4a7"],
+        "MHC-II": ["Cd74", "H2-Ab1", "H2-Aa"],
+        "Monocyte-like": ["Ccr2", "Ly6c2"]
+    },
+    "Vasculature": {
+        "Endothelial": ["Pecam1", "Cldn5", "Cdh5"],
+        "Arterial": ["Bmx", "Efnb2", "Gkn3"],
+        "Capillary": ["Mfsd2a", "Slc16a1", "Slc7a5"],
+        "Venous": ["Slc38a5", "Nr2f2", "Vcam1"],
+        "Pericyte": ["Pdgfrb", "Rgs5", "Cspg4", "Kcnj8", "Abcc9"],
+        "Smooth muscle": ["Acta2", "Tagln", "Myh11", "Cnn1"],
+        "Fibroblast-like": ["Col1a1", "Col1a2", "Dcn", "Lum", "Pdgfra"]
+    }
+}
+
+# Extract and independently cluster each population
+for name, group in populations.items():
+    print(f"\nProcessing {name}...")
+
+    mask = adata.obs["cell_type"].isin(cell_type_groups[group]).to_numpy()
+    if mask.sum() < 20:
+        raise ValueError(f"Too few cells for {name}: {mask.sum()}")
+
+    # X already contains normalized, log-transformed expression.
+    # Read only selected rows; do not load the redundant raw matrix or old graphs.
+    subset = sc.AnnData(
+        X=adata[mask, :].X,
+        obs=adata.obs.loc[mask].copy(),
+        var=adata.var.copy()
+    )
+    subset.var_names = subset.var["feature_id"].astype(str)
+    if not subset.var_names.is_unique:
+        raise ValueError("Ensembl feature identifiers are not unique")
+
+    # Prefer Census gene symbols when available, otherwise use BioMart
+    symbols = subset.var_names.to_series().map(gene_symbols)
+    if "feature_name" in subset.var:
+        symbols = subset.var["feature_name"].replace("", np.nan).fillna(symbols)
+    subset.var["gene_symbol"] = symbols.fillna(subset.var_names.to_series()).astype(str)
+    print(f"{subset.n_obs:,} cells and {subset.n_vars:,} genes")
+
+    # Keep Ensembl IDs as the index and resolve symbols explicitly
+    def get_gene_id(symbol):
+        matches = subset.var_names[subset.var["gene_symbol"] == symbol]
+        if len(matches) == 1:
+            return matches[0]
+        if len(matches) > 1:
+            print(f"Ambiguous gene symbol {symbol}: {list(matches)}; not choosing arbitrarily")
+        return None
+
+    complement_ids = [get_gene_id(gene) for gene in ["Cfh", "C3"]]
+    if any(gene is None for gene in complement_ids):
+        raise ValueError("Cfh or C3 could not be uniquely mapped to an Ensembl ID")
+
+    # Select variable genes separately within each population.
+    # Exclude Cfh and C3 from PCA, but retain them for marker and expression plots.
+    batch_count = subset.obs["dataset_id"].nunique()
+    sc.pp.highly_variable_genes(
+        subset, flavor="seurat", n_top_genes=2000,
+        batch_key="dataset_id" if batch_count > 1 else None
+    )
+    subset.var.loc[complement_ids, "highly_variable"] = False
+    n_pcs = min(30, subset.n_obs - 1, int(subset.var["highly_variable"].sum()) - 1)
+    if n_pcs < 2:
+        raise ValueError(f"Insufficient variable genes for {name}")
+
+    sc.tl.pca(subset, n_comps=n_pcs, zero_center=False,
+              mask_var="highly_variable", random_state=random_seed)
+
+    # Reintegrate the datasets within the selected population
+    representation = "X_pca"
+    if batch_count > 1:
+        sc.external.pp.harmony_integrate(
+            subset, key="dataset_id", random_state=random_seed
+        )
+        representation = "X_pca_harmony"
+
+    sc.pp.neighbors(subset, n_neighbors=15, use_rep=representation,
+                    random_state=random_seed)
+    sc.tl.leiden(subset, resolution=resolution, flavor="igraph",
+                 directed=False, n_iterations=2, random_state=random_seed)
+    sc.tl.umap(subset, random_state=random_seed)
+
+    print(subset.obs["leiden"].value_counts().sort_index())
+    if subset.obs["leiden"].nunique() < 2:
+        raise ValueError(f"Only one cluster found for {name}; review clustering resolution")
+
+    # Plot the new UMAP, original annotations and dataset composition
+    sc.pl.umap(subset, color=["leiden", "cell_type", "dataset_id"],
+               legend_loc="right margin", show=False)
+    plt.savefig(figures_dir / f"{name}_subclusters.pdf", bbox_inches="tight")
+    plt.close("all")
+
+    # Identify enriched markers using all retained genes, not just HVGs
+    sc.tl.rank_genes_groups(subset, groupby="leiden", method="wilcoxon",
+                            use_raw=False, pts=True)
+    markers = sc.get.rank_genes_groups_df(subset, group=None)
+    markers.insert(2, "gene_symbol", markers["names"].map(subset.var["gene_symbol"]))
+    markers.to_csv(accessory_dir / f"{name}_subcluster_markers.csv", index=False)
+
+    sc.pl.rank_genes_groups_dotplot(
+        subset, groupby="leiden", n_genes=5, gene_symbols="gene_symbol",
+        standard_scale="var", use_raw=False, show=False
+    )
+    plt.savefig(figures_dir / f"{name}_top_markers.pdf", bbox_inches="tight")
+    plt.close("all")
+
+    # Plot established markers to support biological annotation
+    available_markers = {}
+    for label, genes in marker_genes[name].items():
+        ids = [gene_id for gene in genes if (gene_id := get_gene_id(gene)) is not None]
+        if ids:
+            available_markers[label] = ids
+
+    if available_markers:
+        sc.pl.dotplot(subset, available_markers, groupby="leiden",
+                      gene_symbols="gene_symbol", standard_scale="var",
+                      use_raw=False, show=False)
+        plt.savefig(figures_dir / f"{name}_canonical_markers.pdf", bbox_inches="tight")
+        plt.close("all")
+
+    # Plot Cfh and C3 individually and across clusters (unscaled mean log expression)
+    sc.pl.umap(subset, color=complement_ids, title=["Cfh", "C3"],
+               use_raw=False, cmap="Reds", show=False)
+    plt.savefig(figures_dir / f"{name}_Cfh_C3_expression.pdf", bbox_inches="tight")
+    plt.close("all")
+
+    sc.pl.dotplot(subset, complement_ids, groupby="leiden",
+                  gene_symbols="gene_symbol", use_raw=False, show=False)
+    plt.savefig(figures_dir / f"{name}_Cfh_C3_dotplot.pdf", bbox_inches="tight")
+    plt.close("all")
+
+    # Bivariate expression colors, matching the original red/blue/purple scheme
+    expression = subset[:, complement_ids].X
+    expression = expression.toarray() if scipy.sparse.issparse(expression) else np.asarray(expression)
+    minimum = expression.min(axis=0)
+    span = expression.max(axis=0) - minimum
+    scaled = np.divide(expression - minimum, span, out=np.zeros_like(expression),
+                       where=span != 0)
+    x, y = scaled.T
+    white = 0.9 * (1 - x) * (1 - y)
+    colors = np.clip(np.column_stack([white + x, white, white + y]), 0, 1)
+
+    fig, ax = plt.subplots(figsize=(10, 10), facecolor="white")
+    ax.scatter(*subset.obsm["X_umap"].T, c=colors, s=0.75)
+    ax.set(title=f"{name}: Cfh and C3 expression", xlabel="UMAP 1", ylabel="UMAP 2",
+           xticks=[], yticks=[])
+    ax.grid(False)
+    # The legend shows relative expression within this population
+    legend = fig.add_axes([0.73, 0.73, 0.13, 0.13])
+    gx, gy = np.meshgrid(np.linspace(0, 1, 100), np.linspace(0, 1, 100))
+    if span[0] == 0:
+        gx[:] = 0
+    if span[1] == 0:
+        gy[:] = 0
+    w = 0.9 * (1 - gx) * (1 - gy)
+    legend.imshow(np.clip(np.stack([w + gx, w, w + gy], axis=-1), 0, 1),
+                  origin="lower", extent=[0, 1, 0, 1])
+    legend.set(xlabel="Cfh", ylabel="C3", xticks=[0, 1], yticks=[0, 1],
+               xticklabels=[f"{minimum[0]:.2f}", f"{minimum[0]+span[0]:.2f}"],
+               yticklabels=[f"{minimum[1]:.2f}", f"{minimum[1]+span[1]:.2f}"])
+    legend.tick_params(labelsize=7)
+    fig.savefig(figures_dir / f"{name}_Cfh_C3_bivariate.pdf", bbox_inches="tight")
+    plt.close(fig)
+
+    # Save cluster assignments, composition and complement expression summaries
+    assignments = subset.obs[["leiden", "cell_type", "dataset_id"]].copy()
+    if "donor_id" in subset.obs:
+        assignments["donor_id"] = subset.obs["donor_id"]
+    assignments[["UMAP1", "UMAP2"]] = subset.obsm["X_umap"]
+    assignments[["Cfh", "C3"]] = expression
+    assignments.to_csv(accessory_dir / f"{name}_subcluster_assignments.csv")
+
+    pd.crosstab(assignments["leiden"], assignments["cell_type"]).to_csv(
+        accessory_dir / f"{name}_cell_type_composition.csv"
+    )
+    pd.crosstab(assignments["leiden"], assignments["dataset_id"]).to_csv(
+        accessory_dir / f"{name}_dataset_composition.csv"
+    )
+    if "donor_id" in assignments:
+        pd.crosstab(assignments["leiden"],
+                    [assignments["dataset_id"], assignments["donor_id"]]).to_csv(
+            accessory_dir / f"{name}_donor_composition.csv"
+        )
+
+    summary = assignments.groupby("leiden", observed=True).agg(
+        n_cells=("Cfh", "size"),
+        Cfh_mean=("Cfh", "mean"),
+        Cfh_percent_positive=("Cfh", lambda x: 100 * (x > 0).mean()),
+        C3_mean=("C3", "mean"),
+        C3_percent_positive=("C3", lambda x: 100 * (x > 0).mean())
+    )
+    summary.to_csv(accessory_dir / f"{name}_complement_expression.csv")
+    print(summary)
+    del subset
+
+adata.file.close()
+print("\nSecondary clustering complete.")
