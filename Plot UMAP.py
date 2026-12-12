@@ -45,7 +45,7 @@ for group, cell_types in cell_type_group.items():
 '''
 UMAP Plotting
 This code will plot UMAP for the processed data and color the points by cell type and tissue type.
-
+'''
 
 # Plot UMAP colored by cell type
 sc.pl.umap(adata,
@@ -56,7 +56,7 @@ sc.pl.umap(adata,
 sc.pl.umap(adata,
            color=['cell_type_group'],
            save='_cell-type-group.pdf')
-'''
+
 #%%
 '''
 UMAP Plot – Comparing Gene Expression
@@ -220,7 +220,7 @@ def umap_gene_expression(adata, disease, gene1, gene2, gene_dict, save_path=None
 disease = 'normal' # Choose the disease you want to plot (AKI, CKD, Reference)
 
 # # Plot UMAP of C3 and CFH expression
-# umap_gene_expression(adata, f"{disease}", "Cfh", "C3", gene_dict, save_path=figures_dir / f"{disease}_umap_CFHvC3.pdf")
+umap_gene_expression(adata, f"{disease}", "Cfh", "C3", gene_dict, save_path=figures_dir / f"{disease}_umap_CFHvC3.pdf")
 
 # Plot UMAP of CFH and C3ar1 expression
 # umap_gene_expression(adata, f"{disease}", "Cfh", "C3ar1", gene_dict, save_path=figures_dir / f"{disease}_umap_CFHvC3ar1.pdf")
@@ -235,4 +235,4 @@ disease = 'normal' # Choose the disease you want to plot (AKI, CKD, Reference)
 # umap_gene_expression(adata, f"{disease}", "Cfh", "C1qb", gene_dict, save_path=figures_dir / f"{disease}_umap_CFHvC1qb.pdf")
 
 # Plot UMAP of CFH and C4a expression
-umap_gene_expression(adata, f"{disease}", "Cfh", "C4a", gene_dict, save_path=figures_dir / f"{disease}_umap_CFHvC4a.pdf")
+# umap_gene_expression(adata, f"{disease}", "Cfh", "C4a", gene_dict, save_path=figures_dir / f"{disease}_umap_CFHvC4a.pdf")
