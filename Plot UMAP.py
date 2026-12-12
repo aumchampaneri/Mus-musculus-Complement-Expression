@@ -16,10 +16,16 @@ adata = sc.read_h5ad(project_dir / "Data Files" / "Mouse_Census_Brain_PP.h5ad")
 
 # Load the gene dictionary from the updated CSV file
 gene_dict = {}
-with open(accessory_dir / "kegg_biomart_alignment.csv", newline='') as file:
+alignment_path = accessory_dir / "kegg_biomart_alignment.csv"
+if not alignment_path.is_file():
+    raise FileNotFoundError(f"{alignment_path} missing; run KEGG BioMart Alignment.py first")
+with open(alignment_path, newline='') as file:
     reader = csv.DictReader(file)  # Use DictReader to handle column names
     for row in reader:
         gene_dict[row['gene']] = row['ensembl_gene_id']  # Map 'gene' to 'ensembl_gene_id'
+
+if not gene_dict:
+    raise ValueError("Gene alignment CSV is empty; rerun KEGG BioMart Alignment.py")
 
 # Change .var index
 adata.var.set_index("feature_id", inplace=True)
@@ -105,12 +111,17 @@ def umap_gene_expression(adata, disease, gene1, gene2, gene_dict, save_path=None
     # Subset data based on disease type
     adata = adata[adata.obs['disease'] == disease, :].copy()
 
+    if adata.n_obs == 0:
+        raise ValueError(f"No cells found for disease state {disease!r}")
+
     # Fetch Ensembl ID from dictionary or return original gene name
     def get_ensembl_id(gene_name):
         return gene_dict.get(gene_name, gene_name)
 
     # Extract and flatten gene expression values
     def get_expression(ensembl_id):
+        if ensembl_id not in adata.var_names:
+            raise ValueError(f"Gene identifier {ensembl_id!r} not found in expression matrix")
         exp = adata[:, ensembl_id].X
         return exp.toarray().ravel() if scipy.sparse.issparse(exp) else exp.ravel()
 
@@ -135,6 +146,8 @@ def umap_gene_expression(adata, disease, gene1, gene2, gene_dict, save_path=None
     # Normalize the gene expressions
     g1_min, g1_max = g1_vals.min(), g1_vals.max()
     g2_min, g2_max = g2_vals.min(), g2_vals.max()
+    if g1_max == g1_min or g2_max == g2_min:
+        raise ValueError(f"Cannot min-max normalize constant expression: {gene1} or {gene2}")
     g1_scaled = (g1_vals - g1_min) / (g1_max - g1_min)
     g2_scaled = (g2_vals - g2_min) / (g2_max - g2_min)
 
