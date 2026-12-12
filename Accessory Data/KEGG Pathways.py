@@ -5,7 +5,6 @@ from pathlib import Path
 
 # Initialize KEGG client
 kegg = KEGG()
-kegg.organism = "mmu"  # Mus musculus (mouse)
 
 # Define KEGG pathways of interest for mice
 mouse_inflammation_pathways = {
@@ -28,7 +27,11 @@ for name, kegg_id in mouse_inflammation_pathways.items():
     try:
         print(f"Fetching {name} ({kegg_id})...")
         raw = kegg.get(kegg_id)
+        if not isinstance(raw, str) or not raw.strip():
+            raise RuntimeError(f"KEGG returned an invalid response for {kegg_id}: {raw!r}")
         parsed = kegg.parse(raw)
+        if not isinstance(parsed, dict) or not parsed.get("GENE"):
+            raise RuntimeError(f"No GENE entries returned for {kegg_id}")
 
         print(f"First 10 rows of {name}:")
         print(dict(list(parsed.get("GENE", {}).items())[:10]))
@@ -42,10 +45,13 @@ for name, kegg_id in mouse_inflammation_pathways.items():
                 rows.append({"pathway": name, "gene": gene})
                 unique_genes.add(gene)
         else:
-            print(f"No GENE data found for {name}")
+            raise RuntimeError(f"No GENE data found for {name}")
 
     except Exception as e:
-        print(f"Error fetching {name}: {e}")
+        raise RuntimeError(f"Error fetching {name} ({kegg_id}); no CSVs written") from e
+
+if not rows or not unique_genes:
+    raise RuntimeError("No pathway genes retrieved; no CSVs written")
 
 # Save outputs beside this script
 output_dir = Path(__file__).resolve().parent
