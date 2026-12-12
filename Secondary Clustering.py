@@ -114,7 +114,9 @@ for name, group in populations.items():
             print(f"Ambiguous gene symbol {symbol}: {list(matches)}; not choosing arbitrarily")
         return None
 
-    complement_ids = [get_gene_id(gene) for gene in ["Cfh", "C3"]]
+    complement_ids = [subset.var_names.intersection(
+        alignment.loc[alignment["gene"] == gene, "ensembl_gene_id"].dropna().astype(str)
+    )[0] for gene in ["Cfh", "C3"]]
     if any(gene is None for gene in complement_ids):
         raise ValueError("Cfh or C3 could not be uniquely mapped to an Ensembl ID")
     print("Complement gene IDs:", dict(zip(["Cfh", "C3"], complement_ids)))
