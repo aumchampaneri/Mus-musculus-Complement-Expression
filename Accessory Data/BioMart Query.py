@@ -1,5 +1,6 @@
 import scanpy as sc
 import pandas as pd
+from pathlib import Path
 
 # Returns a DataFrame with all Ensembl gene IDs and external gene names in the Mus musculus genome
 biomart_query = sc.queries.biomart_annotations("mmusculus", # Query for Mus musculus
@@ -10,4 +11,4 @@ biomart_query = sc.queries.biomart_annotations("mmusculus", # Query for Mus musc
 biomart_df = pd.DataFrame(biomart_query)
 
 # Save the DataFrame to a CSV file
-biomart_df.to_csv("/Users/aumchampaneri/PycharmProjects/Complement-OUD/gget census UMAP/Accessory Data/biomart_mmusculus.csv", index=False)
+biomart_df.to_csv(Path(__file__).resolve().parent / "biomart_mmusculus.csv", index=False)
