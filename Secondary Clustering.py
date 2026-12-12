@@ -78,6 +78,11 @@ for name, group in populations.items():
         obs=adata.obs.loc[mask].copy(),
         var=adata.var.copy()
     )
+    # Remove categories inherited from the full brain dataset that are absent
+    # from this subset, so UMAP legends reflect only the cells being plotted.
+    for column in ["cell_type", "dataset_id"]:
+        subset.obs[column] = subset.obs[column].astype("category").cat.remove_unused_categories()
+
     subset.var_names = subset.var["feature_id"].astype(str)
     if not subset.var_names.is_unique:
         raise ValueError("Ensembl feature identifiers are not unique")
