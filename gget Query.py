@@ -1,5 +1,6 @@
 import gget
 import scanpy as sc
+from pathlib import Path
 
 # Setup CELLxGENE
 # gget.setup("cellxgene")
@@ -37,5 +38,6 @@ sc.pp.neighbors(adata, use_rep='X_pca_harmony')
 sc.tl.umap(adata)
 
 # Save the processed file
-adata_processed_path = "/Super Folder - Mus musculus/gget census UMAP/Data Files/Mouse_Census_Brain_PP.h5ad"
+adata_processed_path = Path(__file__).resolve().parent / "Data Files" / "Mouse_Census_Brain_PP.h5ad"
+adata_processed_path.parent.mkdir(parents=True, exist_ok=True)
 adata.write_h5ad(adata_processed_path)
