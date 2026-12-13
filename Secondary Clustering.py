@@ -159,10 +159,16 @@ for name, group in populations.items():
     if subset.obs["leiden"].nunique() < 2:
         raise ValueError(f"Only one cluster found for {name}; review clustering resolution")
 
-    # Plot the new UMAP, original annotations and dataset composition
-    sc.pl.umap(subset, color=["leiden", "cell_type", "dataset_id"],
+    # Plot the new UMAP with subclusters and dataset composition
+    sc.pl.umap(subset, color=["leiden", "dataset_id"],
                legend_loc="right margin", show=False)
     plt.savefig(figures_dir / f"{name}_subclusters.pdf", bbox_inches="tight")
+    plt.close("all")
+
+    # Plot the original cell types separately
+    sc.pl.umap(subset, color="cell_type",
+               legend_loc="right margin", show=False)
+    plt.savefig(figures_dir / f"{name}_cell_types.pdf", bbox_inches="tight")
     plt.close("all")
 
     # Identify enriched markers using all retained genes, not just HVGs
