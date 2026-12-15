@@ -63,6 +63,24 @@ marker_genes = {
     }
 }
 
+# Suggested marker panels for revised Figure 1 (candidate markers, not assigned identities)
+figure_marker_genes = {
+    "Microglia": {
+        "Homeostatic microglia": ["P2ry12", "Tmem119", "Sall1", "Hexb", "Fcrls"],
+        "Macrophage/myeloid": ["Aif1", "Csf1r", "Cd68", "Lyz2"],
+        "Border-associated macrophages": ["Mrc1", "Lyve1", "Pf4", "Cd163", "Ms4a7"],
+        "Reactive states": ["Apoe", "Lpl", "Spp1", "Trem2", "Cst7"],
+        "Proliferating microglia": ["Mki67", "Top2a", "Pcna"]
+    },
+    "Vasculature": {
+        "Endothelial cells": ["Pecam1", "Cldn5", "Kdr", "Cdh5"],
+        "Pericytes": ["Pdgfrb", "Rgs5", "Cspg4", "Abcc9", "Kcnj8"],
+        "Vascular smooth muscle": ["Acta2", "Tagln", "Myh11"],
+        "Stromal cells": ["Dcn", "Lum", "Col1a1", "Col1a2"],
+        "Vascular leptomeningeal cells": ["Col3a1", "Col1a1", "Dcn", "Pdgfra"]
+    }
+}
+
 # Extract and independently cluster each population
 for name, group in populations.items():
     print(f"\nProcessing {name}...")
@@ -198,6 +216,29 @@ for name, group in populations.items():
                       use_raw=False, show=False)
         plt.savefig(figures_dir / f"{name}_canonical_markers.pdf", bbox_inches="tight")
         plt.close("all")
+
+    # Revised Figure 1 marker dotplot, grouped by Leiden subcluster.
+    # Retain shared vascular markers in both requested groups.
+    figure_markers = {}
+    for label, genes in figure_marker_genes[name].items():
+        labels = []
+        for gene in genes:
+            gene_id = get_gene_id(gene)
+            if gene_id is None:
+                print(f"{name}: omitting unavailable or ambiguous Figure 1 marker {gene}")
+            else:
+                labels.append(subset.var.loc[gene_id, "gene_label"])
+        if labels:
+            figure_markers[label] = labels
+
+    # Cfh and C3 are always the last two columns, in that order.
+    figure_markers["Complement"] = subset.var.loc[complement_ids, "gene_label"].tolist()
+    # No per-gene scaling: color represents mean normalized log expression.
+    sc.pl.dotplot(subset, figure_markers, groupby="leiden",
+                  gene_symbols="gene_label", use_raw=False,
+                  standard_scale=None, show=False)
+    plt.savefig(figures_dir / f"{name}_figure1_markers.pdf", bbox_inches="tight")
+    plt.close("all")
 
     # Plot Cfh and C3 individually and across clusters (unscaled mean log expression)
     sc.pl.umap(subset, color=complement_ids, title=["Cfh", "C3"],
