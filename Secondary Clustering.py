@@ -11,6 +11,18 @@ accessory_dir = project_dir / "Accessory Data"
 figures_dir = project_dir / "figures"
 figures_dir.mkdir(parents=True, exist_ok=True)
 
+# Editable vector exports (Matplotlib and Scanpy documentation).
+# Keep existing plot styling and preserve scatter points as vector objects.
+sc.set_figure_params(scanpy=False, vector_friendly=False)
+plt.rcParams["pdf.fonttype"] = 42
+plt.rcParams["svg.fonttype"] = "none"
+
+def save_figure(fig, path):
+    path = Path(path)
+    for extension in [".pdf", ".svg"]:
+        fig.savefig(path.with_suffix(extension), bbox_inches="tight", dpi=300)
+
+
 # Clustering parameters (adjust resolution after reviewing the marker plots)
 resolution = 0.5
 random_seed = 42
@@ -180,13 +192,13 @@ for name, group in populations.items():
     # Plot the new UMAP with subclusters and dataset composition
     sc.pl.umap(subset, color=["leiden", "dataset_id"],
                legend_loc="right margin", show=False)
-    plt.savefig(figures_dir / f"{name}_subclusters.pdf", bbox_inches="tight")
+    save_figure(plt.gcf(), figures_dir / f"{name}_subclusters.pdf")
     plt.close("all")
 
     # Plot the original cell types separately
     sc.pl.umap(subset, color="cell_type",
                legend_loc="right margin", show=False)
-    plt.savefig(figures_dir / f"{name}_cell_types.pdf", bbox_inches="tight")
+    save_figure(plt.gcf(), figures_dir / f"{name}_cell_types.pdf")
     plt.close("all")
 
     # Identify enriched markers using all retained genes, not just HVGs
@@ -200,7 +212,7 @@ for name, group in populations.items():
         subset, groupby="leiden", n_genes=5, gene_symbols="gene_label",
         standard_scale="var", use_raw=False, show=False
     )
-    plt.savefig(figures_dir / f"{name}_top_markers.pdf", bbox_inches="tight")
+    save_figure(plt.gcf(), figures_dir / f"{name}_top_markers.pdf")
     plt.close("all")
 
     # Plot established markers to support biological annotation
@@ -214,7 +226,7 @@ for name, group in populations.items():
         sc.pl.dotplot(subset, available_markers, groupby="leiden",
                       gene_symbols="gene_label", standard_scale="var",
                       use_raw=False, show=False)
-        plt.savefig(figures_dir / f"{name}_canonical_markers.pdf", bbox_inches="tight")
+        save_figure(plt.gcf(), figures_dir / f"{name}_canonical_markers.pdf")
         plt.close("all")
 
     # Revised Figure 1 marker dotplot, grouped by Leiden subcluster.
@@ -237,18 +249,18 @@ for name, group in populations.items():
     sc.pl.dotplot(subset, figure_markers, groupby="leiden",
                   gene_symbols="gene_label", use_raw=False,
                   standard_scale=None, show=False)
-    plt.savefig(figures_dir / f"{name}_figure1_markers.pdf", bbox_inches="tight")
+    save_figure(plt.gcf(), figures_dir / f"{name}_figure1_markers.pdf")
     plt.close("all")
 
     # Plot Cfh and C3 individually and across clusters (unscaled mean log expression)
     sc.pl.umap(subset, color=complement_ids, title=["Cfh", "C3"],
                use_raw=False, cmap="Reds", show=False)
-    plt.savefig(figures_dir / f"{name}_Cfh_C3_expression.pdf", bbox_inches="tight")
+    save_figure(plt.gcf(), figures_dir / f"{name}_Cfh_C3_expression.pdf")
     plt.close("all")
 
     sc.pl.dotplot(subset, subset.var.loc[complement_ids, "gene_label"].tolist(),
                   groupby="leiden", gene_symbols="gene_label", use_raw=False, show=False)
-    plt.savefig(figures_dir / f"{name}_Cfh_C3_dotplot.pdf", bbox_inches="tight")
+    save_figure(plt.gcf(), figures_dir / f"{name}_Cfh_C3_dotplot.pdf")
     plt.close("all")
 
     # Bivariate expression colors, matching the original red/blue/purple scheme
@@ -281,7 +293,7 @@ for name, group in populations.items():
                xticklabels=[f"{minimum[0]:.2f}", f"{minimum[0]+span[0]:.2f}"],
                yticklabels=[f"{minimum[1]:.2f}", f"{minimum[1]+span[1]:.2f}"])
     legend.tick_params(labelsize=7)
-    fig.savefig(figures_dir / f"{name}_Cfh_C3_bivariate.pdf", bbox_inches="tight")
+    save_figure(fig, figures_dir / f"{name}_Cfh_C3_bivariate.pdf")
     plt.close(fig)
 
     # Save cluster assignments, composition and complement expression summaries
