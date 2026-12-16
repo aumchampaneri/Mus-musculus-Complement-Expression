@@ -38,6 +38,57 @@ def save_figure(fig, path):
         fig.savefig(path.with_suffix(extension), bbox_inches="tight", dpi=600)
 
 
+
+# Manuscript UMAPs: identical 70 mm square plotting areas.
+# The extra canvas on the right is reserved for the complete-figure legend.
+def manuscript_umap():
+    fig = plt.figure(figsize=(6.5, 3.5), facecolor="white")
+    side = 70 / 25.4
+    ax = fig.add_axes([0.45 / 6.5, 0.45 / 3.5, side / 6.5, side / 3.5])
+    return fig, ax
+
+
+def format_umap(ax, coordinates):
+    ax.set(xlabel="UMAP 1", ylabel="UMAP 2", xticks=[], yticks=[])
+    ax.grid(False)
+    # Match limits and geometry between cell-type and expression panels.
+    for values, setter in zip(coordinates.T, [ax.set_xlim, ax.set_ylim]):
+        lo, hi = values.min(), values.max()
+        pad = 0.05 * (hi - lo) if hi > lo else 0.5
+        setter(lo - pad, hi + pad)
+    for spine in ax.spines.values():
+        spine.set_visible(True)
+        spine.set_linewidth(0.6)
+
+
+def export_region(fig, path, artists):
+    from matplotlib.transforms import Bbox
+    fig.canvas.draw()
+    renderer = fig.canvas.get_renderer()
+    boxes = [artist.get_tightbbox(renderer) for artist in artists]
+    bounds = Bbox.union([box for box in boxes if box is not None])
+    bounds = bounds.transformed(fig.dpi_scale_trans.inverted()).padded(0.04)
+    for extension in [".pdf", ".svg"]:
+        fig.savefig(Path(path).with_suffix(extension), bbox_inches=bounds, dpi=600)
+
+
+def export_umap_parts(fig, ax, legend, path):
+    path = Path(path)
+    # save_figure(fig, path)  # Optional combined figure
+    export_region(fig, path.with_stem(path.stem + "_legend"), [legend])
+    legend.set_visible(False)
+    export_region(fig, path.with_stem(path.stem + "_panel"), [ax])
+    plt.close(fig)
+
+
+def plot_cell_types(adata, color, path):
+    fig, ax = manuscript_umap()
+    sc.pl.umap(adata, color=color, title="", ax=ax,
+               legend_loc="right margin", legend_fontsize=8, show=False)
+    format_umap(ax, adata.obsm["X_umap"])
+    export_umap_parts(fig, ax, ax.get_legend(), path)
+
+
 # Clustering parameters (adjust resolution after reviewing the marker plots)
 resolution = 0.5
 random_seed = 42
@@ -204,17 +255,14 @@ for name, group in populations.items():
     if subset.obs["leiden"].nunique() < 2:
         raise ValueError(f"Only one cluster found for {name}; review clustering resolution")
 
-    # Plot the new UMAP with subclusters and dataset composition
-    sc.pl.umap(subset, color=["leiden", "dataset_id"],
-               legend_loc="right margin", show=False)
-    save_figure(plt.gcf(), figures_dir / f"{name}_subclusters.pdf")
-    plt.close("all")
+    # # Plot the new UMAP with subclusters and dataset composition
+    # sc.pl.umap(subset, color=["leiden", "dataset_id"],
+    #            legend_loc="right margin", show=False)
+    # save_figure(plt.gcf(), figures_dir / f"{name}_subclusters.pdf")
+    # plt.close("all")
 
     # Plot the original cell types separately
-    sc.pl.umap(subset, color="cell_type", title="",
-               legend_loc="right margin", show=False)
-    save_figure(plt.gcf(), figures_dir / f"{name}_cell_types.pdf")
-    plt.close("all")
+    plot_cell_types(subset, "cell_type", figures_dir / f"{name}_cell_types.pdf")
 
     # Identify enriched markers using all retained genes, not just HVGs
     sc.tl.rank_genes_groups(subset, groupby="leiden", method="wilcoxon",
@@ -223,26 +271,26 @@ for name, group in populations.items():
     markers.insert(2, "gene_symbol", markers["names"].map(subset.var["gene_symbol"]))
     markers.to_csv(accessory_dir / f"{name}_subcluster_markers.csv", index=False)
 
-    sc.pl.rank_genes_groups_dotplot(
-        subset, groupby="leiden", n_genes=5, gene_symbols="gene_label",
-        standard_scale="var", use_raw=False, show=False
-    )
-    save_figure(plt.gcf(), figures_dir / f"{name}_top_markers.pdf")
-    plt.close("all")
+    # sc.pl.rank_genes_groups_dotplot(
+    #     subset, groupby="leiden", n_genes=5, gene_symbols="gene_label",
+    #     standard_scale="var", use_raw=False, show=False
+    # )
+    # save_figure(plt.gcf(), figures_dir / f"{name}_top_markers.pdf")
+    # plt.close("all")
 
-    # Plot established markers to support biological annotation
-    available_markers = {}
-    for label, genes in marker_genes[name].items():
-        ids = [gene_id for gene in genes if (gene_id := get_gene_id(gene)) is not None]
-        if ids:
-            available_markers[label] = subset.var.loc[ids, "gene_label"].tolist()
+    # # Plot established markers to support biological annotation
+    # available_markers = {}
+    # for label, genes in marker_genes[name].items():
+    #     ids = [gene_id for gene in genes if (gene_id := get_gene_id(gene)) is not None]
+    #     if ids:
+    #         available_markers[label] = subset.var.loc[ids, "gene_label"].tolist()
 
-    if available_markers:
-        sc.pl.dotplot(subset, available_markers, groupby="leiden",
-                      gene_symbols="gene_label", standard_scale="var",
-                      use_raw=False, show=False)
-        save_figure(plt.gcf(), figures_dir / f"{name}_canonical_markers.pdf")
-        plt.close("all")
+    # if available_markers:
+    #     sc.pl.dotplot(subset, available_markers, groupby="leiden",
+    #                   gene_symbols="gene_label", standard_scale="var",
+    #                   use_raw=False, show=False)
+    #     save_figure(plt.gcf(), figures_dir / f"{name}_canonical_markers.pdf")
+    #     plt.close("all")
 
     # Revised Figure 1 marker dotplot, grouped by Leiden subcluster.
     # Retain shared vascular markers in both requested groups.
@@ -268,19 +316,35 @@ for name, group in populations.items():
     axes = dotplot.get_axes()
     for label in axes["mainplot_ax"].get_xticklabels():
         label.set_fontstyle("italic")
-    save_figure(axes["mainplot_ax"].figure, figures_dir / f"{name}_figure1_markers.pdf")
+    fig = axes["mainplot_ax"].figure
+    for axis in axes.values():
+        for label in axis.get_xticklabels() + axis.get_yticklabels():
+            label.set_fontsize(8)
+        for label in [axis.xaxis.label, axis.yaxis.label, axis.title]:
+            label.set_fontsize(8)
+    # Keep the full dotplot and export its actual legends separately.
+    path = figures_dir / f"{name}_figure1_markers.pdf"
+    # save_figure(fig, path)  # Optional combined dotplot
+    legend_axes = [axes[key] for key in ("size_legend_ax", "color_legend_ax") if key in axes]
+    if legend_axes:
+        export_region(fig, path.with_stem(path.stem + "_legend"), legend_axes)
+        for axis in legend_axes:
+            axis.set_visible(False)
+        panel_axes = [axis for key, axis in axes.items()
+                      if key not in ("size_legend_ax", "color_legend_ax")]
+        export_region(fig, path.with_stem(path.stem + "_panel"), panel_axes)
     plt.close("all")
 
-    # Plot Cfh and C3 individually and across clusters (unscaled mean log expression)
-    sc.pl.umap(subset, color=complement_ids, title=["Cfh", "C3"],
-               use_raw=False, cmap="Reds", show=False)
-    save_figure(plt.gcf(), figures_dir / f"{name}_Cfh_C3_expression.pdf")
-    plt.close("all")
+    # # Plot Cfh and C3 individually and across clusters (unscaled mean log expression)
+    # sc.pl.umap(subset, color=complement_ids, title=["Cfh", "C3"],
+    #            use_raw=False, cmap="Reds", show=False)
+    # save_figure(plt.gcf(), figures_dir / f"{name}_Cfh_C3_expression.pdf")
+    # plt.close("all")
 
-    sc.pl.dotplot(subset, subset.var.loc[complement_ids, "gene_label"].tolist(),
-                  groupby="leiden", gene_symbols="gene_label", use_raw=False, show=False)
-    save_figure(plt.gcf(), figures_dir / f"{name}_Cfh_C3_dotplot.pdf")
-    plt.close("all")
+    # sc.pl.dotplot(subset, subset.var.loc[complement_ids, "gene_label"].tolist(),
+    #               groupby="leiden", gene_symbols="gene_label", use_raw=False, show=False)
+    # save_figure(plt.gcf(), figures_dir / f"{name}_Cfh_C3_dotplot.pdf")
+    # plt.close("all")
 
     # Bivariate expression colors, matching the original red/blue/purple scheme
     expression = subset[:, complement_ids].X
@@ -293,13 +357,14 @@ for name, group in populations.items():
     white = 0.9 * (1 - x) * (1 - y)
     colors = np.clip(np.column_stack([white + x, white, white + y]), 0, 1)
 
-    fig, ax = plt.subplots(figsize=(10, 10), facecolor="white")
+    fig, ax = manuscript_umap()
     ax.scatter(*subset.obsm["X_umap"].T, c=colors, s=0.75, rasterized=True)
     ax.set(xlabel="UMAP 1", ylabel="UMAP 2",
            xticks=[], yticks=[])
     ax.grid(False)
     # The legend shows relative expression within this population
-    legend = fig.add_axes([0.73, 0.73, 0.13, 0.13])
+    format_umap(ax, subset.obsm["X_umap"])
+    legend = fig.add_axes([3.75 / 6.5, 1.1 / 3.5, 0.85 / 6.5, 0.85 / 3.5])
     gx, gy = np.meshgrid(np.linspace(0, 1, 100), np.linspace(0, 1, 100))
     if span[0] == 0:
         gx[:] = 0
@@ -314,8 +379,7 @@ for name, group in populations.items():
     legend.xaxis.label.set_fontstyle("italic")
     legend.yaxis.label.set_fontstyle("italic")
     legend.tick_params(labelsize=8)
-    save_figure(fig, figures_dir / f"{name}_Cfh_C3_bivariate.pdf")
-    plt.close(fig)
+    export_umap_parts(fig, ax, legend, figures_dir / f"{name}_Cfh_C3_bivariate.pdf")
 
     # Save cluster assignments, composition and complement expression summaries
     assignments = subset.obs[["leiden", "cell_type", "dataset_id"]].copy()

@@ -38,6 +38,57 @@ def save_figure(fig, path):
         fig.savefig(path.with_suffix(extension), bbox_inches="tight", dpi=600)
 
 
+
+# Manuscript UMAPs: identical 70 mm square plotting areas.
+# The extra canvas on the right is reserved for the complete-figure legend.
+def manuscript_umap():
+    fig = plt.figure(figsize=(6.5, 3.5), facecolor="white")
+    side = 70 / 25.4
+    ax = fig.add_axes([0.45 / 6.5, 0.45 / 3.5, side / 6.5, side / 3.5])
+    return fig, ax
+
+
+def format_umap(ax, coordinates):
+    ax.set(xlabel="UMAP 1", ylabel="UMAP 2", xticks=[], yticks=[])
+    ax.grid(False)
+    # Match limits and geometry between cell-type and expression panels.
+    for values, setter in zip(coordinates.T, [ax.set_xlim, ax.set_ylim]):
+        lo, hi = values.min(), values.max()
+        pad = 0.05 * (hi - lo) if hi > lo else 0.5
+        setter(lo - pad, hi + pad)
+    for spine in ax.spines.values():
+        spine.set_visible(True)
+        spine.set_linewidth(0.6)
+
+
+def export_region(fig, path, artists):
+    from matplotlib.transforms import Bbox
+    fig.canvas.draw()
+    renderer = fig.canvas.get_renderer()
+    boxes = [artist.get_tightbbox(renderer) for artist in artists]
+    bounds = Bbox.union([box for box in boxes if box is not None])
+    bounds = bounds.transformed(fig.dpi_scale_trans.inverted()).padded(0.04)
+    for extension in [".pdf", ".svg"]:
+        fig.savefig(Path(path).with_suffix(extension), bbox_inches=bounds, dpi=600)
+
+
+def export_umap_parts(fig, ax, legend, path):
+    path = Path(path)
+    # save_figure(fig, path)  # Optional combined figure
+    export_region(fig, path.with_stem(path.stem + "_legend"), [legend])
+    legend.set_visible(False)
+    export_region(fig, path.with_stem(path.stem + "_panel"), [ax])
+    plt.close(fig)
+
+
+def plot_cell_types(adata, color, path):
+    fig, ax = manuscript_umap()
+    sc.pl.umap(adata, color=color, title="", ax=ax,
+               legend_loc="right margin", legend_fontsize=8, show=False)
+    format_umap(ax, adata.obsm["X_umap"])
+    export_umap_parts(fig, ax, ax.get_legend(), path)
+
+
 # Load the processed data -- Load only the dataset you want to plot
 adata = sc.read_h5ad(project_dir / "Data Files" / "Mouse_Census_Brain_PP.h5ad")
 
@@ -75,14 +126,16 @@ This code will plot UMAP for the processed data and color the points by cell typ
 '''
 
 # Plot UMAP colored by cell type
-sc.pl.umap(adata, color='cell_type', title='', show=False)
-save_figure(plt.gcf(), figures_dir / "umap_cell-type.pdf")
-plt.close("all")
+# Retain the complete whole-brain cell-type overview.
+fig, ax = manuscript_umap()
+sc.pl.umap(adata, color="cell_type", title="", ax=ax,
+           legend_loc="right margin", legend_fontsize=8, show=False)
+format_umap(ax, adata.obsm["X_umap"])
+save_figure(fig, figures_dir / "umap_cell-type.pdf")
+plt.close(fig)
 
 # Plot the UMAP colored by tissue type
-sc.pl.umap(adata, color=['cell_type_group'], title='', show=False)
-save_figure(plt.gcf(), figures_dir / "umap_cell-type-group.pdf")
-plt.close("all")
+plot_cell_types(adata, "cell_type_group", figures_dir / "umap_cell-type-group.pdf")
 
 #%%
 '''
@@ -182,7 +235,7 @@ def umap_gene_expression(adata, disease, gene1, gene2, gene_dict, save_path=None
     scatter_colors = compute_colors(g1_scaled, g2_scaled)
 
     # Plot setup
-    fig, ax_umap = plt.subplots(figsize=(10, 10), facecolor='white')
+    fig, ax_umap = manuscript_umap()
     ax_umap.set_facecolor('white')
 
     # Scatter plot of UMAP results
@@ -204,9 +257,9 @@ def umap_gene_expression(adata, disease, gene1, gene2, gene_dict, save_path=None
         spine.set_color('black')
         spine.set_linewidth(0.6)
 
-    # Add legend for the color scale
-    legend_width, legend_height = 0.09, 0.09
-    ax_legend = fig.add_axes([0.885 - legend_width, 0.86 - legend_height, legend_width, legend_height])
+    format_umap(ax_umap, adata.obsm["X_umap"])
+    # Place the color scale outside the cell cloud.
+    ax_legend = fig.add_axes([3.75 / 6.5, 1.1 / 3.5, 0.85 / 6.5, 0.85 / 3.5])
 
     # Create a mesh grid for the legend's expression levels
     x_lin = np.linspace(g1_min, g1_max, 100)
@@ -216,11 +269,11 @@ def umap_gene_expression(adata, disease, gene1, gene2, gene_dict, save_path=None
 
     # Display the color scale
     ax_legend.imshow(compute_colors(X_leg_scaled.ravel(), Y_leg_scaled.ravel()).reshape(100, 100, 3),
-                     origin='lower', extent=[g1_min, g1_max, g2_min, g2_max])
+                     origin='lower', aspect='auto', extent=[g1_min, g1_max, g2_min, g2_max])
 
     # Set legend labels
     g1_ticks = np.linspace(g1_min, g1_max, num=2)
-    g2_ticks = np.linspace(g2_min, g2_max, num=5)
+    g2_ticks = np.linspace(g2_min, g2_max, num=2)
 
     ax_legend.set_xticks(g1_ticks)
     ax_legend.set_yticks(g2_ticks)
@@ -238,7 +291,7 @@ def umap_gene_expression(adata, disease, gene1, gene2, gene_dict, save_path=None
 
     # Save or show plot
     if save_path:
-        save_figure(fig, save_path)
+        export_umap_parts(fig, ax_umap, ax_legend, save_path)
     else:
         plt.show()
 
