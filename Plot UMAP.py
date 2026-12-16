@@ -126,7 +126,13 @@ This code will plot UMAP for the processed data and color the points by cell typ
 '''
 
 # Plot UMAP colored by cell type
-# plot_cell_types(adata, "cell_type", figures_dir / "umap_cell-type.pdf")
+# Retain the complete whole-brain cell-type overview.
+fig, ax = manuscript_umap()
+sc.pl.umap(adata, color="cell_type", title="", ax=ax,
+           legend_loc="right margin", legend_fontsize=8, show=False)
+format_umap(ax, adata.obsm["X_umap"])
+save_figure(fig, figures_dir / "umap_cell-type.pdf")
+plt.close(fig)
 
 # Plot the UMAP colored by tissue type
 plot_cell_types(adata, "cell_type_group", figures_dir / "umap_cell-type-group.pdf")
