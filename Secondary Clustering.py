@@ -74,7 +74,7 @@ def export_region(fig, path, artists):
 
 def export_umap_parts(fig, ax, legend, path):
     path = Path(path)
-    save_figure(fig, path)
+    # save_figure(fig, path)  # Optional combined figure
     export_region(fig, path.with_stem(path.stem + "_legend"), [legend])
     legend.set_visible(False)
     export_region(fig, path.with_stem(path.stem + "_panel"), [ax])
@@ -255,11 +255,11 @@ for name, group in populations.items():
     if subset.obs["leiden"].nunique() < 2:
         raise ValueError(f"Only one cluster found for {name}; review clustering resolution")
 
-    # Plot the new UMAP with subclusters and dataset composition
-    sc.pl.umap(subset, color=["leiden", "dataset_id"],
-               legend_loc="right margin", show=False)
-    save_figure(plt.gcf(), figures_dir / f"{name}_subclusters.pdf")
-    plt.close("all")
+    # # Plot the new UMAP with subclusters and dataset composition
+    # sc.pl.umap(subset, color=["leiden", "dataset_id"],
+    #            legend_loc="right margin", show=False)
+    # save_figure(plt.gcf(), figures_dir / f"{name}_subclusters.pdf")
+    # plt.close("all")
 
     # Plot the original cell types separately
     plot_cell_types(subset, "cell_type", figures_dir / f"{name}_cell_types.pdf")
@@ -271,26 +271,26 @@ for name, group in populations.items():
     markers.insert(2, "gene_symbol", markers["names"].map(subset.var["gene_symbol"]))
     markers.to_csv(accessory_dir / f"{name}_subcluster_markers.csv", index=False)
 
-    sc.pl.rank_genes_groups_dotplot(
-        subset, groupby="leiden", n_genes=5, gene_symbols="gene_label",
-        standard_scale="var", use_raw=False, show=False
-    )
-    save_figure(plt.gcf(), figures_dir / f"{name}_top_markers.pdf")
-    plt.close("all")
+    # sc.pl.rank_genes_groups_dotplot(
+    #     subset, groupby="leiden", n_genes=5, gene_symbols="gene_label",
+    #     standard_scale="var", use_raw=False, show=False
+    # )
+    # save_figure(plt.gcf(), figures_dir / f"{name}_top_markers.pdf")
+    # plt.close("all")
 
-    # Plot established markers to support biological annotation
-    available_markers = {}
-    for label, genes in marker_genes[name].items():
-        ids = [gene_id for gene in genes if (gene_id := get_gene_id(gene)) is not None]
-        if ids:
-            available_markers[label] = subset.var.loc[ids, "gene_label"].tolist()
+    # # Plot established markers to support biological annotation
+    # available_markers = {}
+    # for label, genes in marker_genes[name].items():
+    #     ids = [gene_id for gene in genes if (gene_id := get_gene_id(gene)) is not None]
+    #     if ids:
+    #         available_markers[label] = subset.var.loc[ids, "gene_label"].tolist()
 
-    if available_markers:
-        sc.pl.dotplot(subset, available_markers, groupby="leiden",
-                      gene_symbols="gene_label", standard_scale="var",
-                      use_raw=False, show=False)
-        save_figure(plt.gcf(), figures_dir / f"{name}_canonical_markers.pdf")
-        plt.close("all")
+    # if available_markers:
+    #     sc.pl.dotplot(subset, available_markers, groupby="leiden",
+    #                   gene_symbols="gene_label", standard_scale="var",
+    #                   use_raw=False, show=False)
+    #     save_figure(plt.gcf(), figures_dir / f"{name}_canonical_markers.pdf")
+    #     plt.close("all")
 
     # Revised Figure 1 marker dotplot, grouped by Leiden subcluster.
     # Retain shared vascular markers in both requested groups.
@@ -324,7 +324,7 @@ for name, group in populations.items():
             label.set_fontsize(8)
     # Keep the full dotplot and export its actual legends separately.
     path = figures_dir / f"{name}_figure1_markers.pdf"
-    save_figure(fig, path)
+    # save_figure(fig, path)  # Optional combined dotplot
     legend_axes = [axes[key] for key in ("size_legend_ax", "color_legend_ax") if key in axes]
     if legend_axes:
         export_region(fig, path.with_stem(path.stem + "_legend"), legend_axes)
@@ -335,16 +335,16 @@ for name, group in populations.items():
         export_region(fig, path.with_stem(path.stem + "_panel"), panel_axes)
     plt.close("all")
 
-    # Plot Cfh and C3 individually and across clusters (unscaled mean log expression)
-    sc.pl.umap(subset, color=complement_ids, title=["Cfh", "C3"],
-               use_raw=False, cmap="Reds", show=False)
-    save_figure(plt.gcf(), figures_dir / f"{name}_Cfh_C3_expression.pdf")
-    plt.close("all")
+    # # Plot Cfh and C3 individually and across clusters (unscaled mean log expression)
+    # sc.pl.umap(subset, color=complement_ids, title=["Cfh", "C3"],
+    #            use_raw=False, cmap="Reds", show=False)
+    # save_figure(plt.gcf(), figures_dir / f"{name}_Cfh_C3_expression.pdf")
+    # plt.close("all")
 
-    sc.pl.dotplot(subset, subset.var.loc[complement_ids, "gene_label"].tolist(),
-                  groupby="leiden", gene_symbols="gene_label", use_raw=False, show=False)
-    save_figure(plt.gcf(), figures_dir / f"{name}_Cfh_C3_dotplot.pdf")
-    plt.close("all")
+    # sc.pl.dotplot(subset, subset.var.loc[complement_ids, "gene_label"].tolist(),
+    #               groupby="leiden", gene_symbols="gene_label", use_raw=False, show=False)
+    # save_figure(plt.gcf(), figures_dir / f"{name}_Cfh_C3_dotplot.pdf")
+    # plt.close("all")
 
     # Bivariate expression colors, matching the original red/blue/purple scheme
     expression = subset[:, complement_ids].X
