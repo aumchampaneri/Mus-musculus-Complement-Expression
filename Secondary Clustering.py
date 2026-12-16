@@ -13,16 +13,29 @@ figures_dir.mkdir(parents=True, exist_ok=True)
 
 # Hybrid exports: rasterize dense Scanpy UMAP scatter layers, not text.
 # Dotplots remain vector graphics; custom UMAP scatters are rasterized below.
-sc.set_figure_params(scanpy=False, vector_friendly=True, dpi_save=300)
-plt.rcParams["pdf.fonttype"] = 42
-plt.rcParams["svg.fonttype"] = "none"
-plt.rcParams["svg.image_inline"] = True
-plt.rcParams["pdf.compression"] = 9
+sc.set_figure_params(scanpy=False, vector_friendly=True, dpi_save=600)
+plt.rcParams.update({
+    "font.family": "sans-serif",
+    "font.sans-serif": ["Arial", "Helvetica", "DejaVu Sans"],
+    "font.size": 8,
+    "axes.labelsize": 8,
+    "axes.titlesize": 9,
+    "axes.linewidth": 0.6,
+    "xtick.labelsize": 8,
+    "ytick.labelsize": 8,
+    "legend.fontsize": 8,
+    "pdf.fonttype": 42,
+    "pdf.compression": 9,
+    "svg.fonttype": "none",
+    "svg.image_inline": True,
+    "savefig.dpi": 600,
+    "savefig.facecolor": "white"
+})
 
 def save_figure(fig, path):
     path = Path(path)
     for extension in [".pdf", ".svg"]:
-        fig.savefig(path.with_suffix(extension), bbox_inches="tight", dpi=300)
+        fig.savefig(path.with_suffix(extension), bbox_inches="tight", dpi=600)
 
 
 # Clustering parameters (adjust resolution after reviewing the marker plots)
@@ -80,18 +93,18 @@ marker_genes = {
 # Suggested marker panels for revised Figure 1 (candidate markers, not assigned identities)
 figure_marker_genes = {
     "Microglia": {
-        "Homeostatic microglia": ["P2ry12", "Tmem119", "Sall1", "Hexb", "Fcrls"],
-        "Macrophage/myeloid": ["Aif1", "Csf1r", "Cd68", "Lyz2"],
-        "Border-associated macrophages": ["Mrc1", "Lyve1", "Pf4", "Cd163", "Ms4a7"],
-        "Reactive states": ["Apoe", "Lpl", "Spp1", "Trem2", "Cst7"],
-        "Proliferating microglia": ["Mki67", "Top2a", "Pcna"]
+        "HM": ["P2ry12", "Tmem119", "Sall1", "Hexb", "Fcrls"],
+        "M/M": ["Aif1", "Csf1r", "Cd68", "Lyz2"],
+        "BM": ["Mrc1", "Lyve1", "Pf4", "Cd163", "Ms4a7"],
+        "RS": ["Apoe", "Lpl", "Spp1", "Trem2", "Cst7"],
+        "PM": ["Mki67", "Top2a", "Pcna"]
     },
     "Vasculature": {
-        "Endothelial cells": ["Pecam1", "Cldn5", "Kdr", "Cdh5"],
-        "Pericytes": ["Pdgfrb", "Rgs5", "Cspg4", "Abcc9", "Kcnj8"],
-        "Vascular smooth muscle": ["Acta2", "Tagln", "Myh11"],
-        "Stromal cells": ["Dcn", "Lum", "Col1a1", "Col1a2"],
-        "Vascular leptomeningeal cells": ["Col3a1", "Col1a1", "Dcn", "Pdgfra"]
+        "EC": ["Pecam1", "Cldn5", "Kdr", "Cdh5"],
+        "P": ["Pdgfrb", "Rgs5", "Cspg4", "Abcc9", "Kcnj8"],
+        "VSM": ["Acta2", "Tagln", "Myh11"],
+        "SM": ["Dcn", "Lum", "Col1a1", "Col1a2"],
+        "VLM": ["Col3a1", "Col1a1", "Dcn", "Pdgfra"]
     }
 }
 
@@ -198,7 +211,7 @@ for name, group in populations.items():
     plt.close("all")
 
     # Plot the original cell types separately
-    sc.pl.umap(subset, color="cell_type",
+    sc.pl.umap(subset, color="cell_type", title="",
                legend_loc="right margin", show=False)
     save_figure(plt.gcf(), figures_dir / f"{name}_cell_types.pdf")
     plt.close("all")
@@ -246,12 +259,16 @@ for name, group in populations.items():
             figure_markers[label] = labels
 
     # Cfh and C3 are always the last two columns, in that order.
-    figure_markers["Complement"] = subset.var.loc[complement_ids, "gene_label"].tolist()
+    figure_markers["C"] = subset.var.loc[complement_ids, "gene_label"].tolist()
     # No per-gene scaling: color represents mean normalized log expression.
-    sc.pl.dotplot(subset, figure_markers, groupby="leiden",
-                  gene_symbols="gene_label", use_raw=False,
-                  standard_scale=None, show=False)
-    save_figure(plt.gcf(), figures_dir / f"{name}_figure1_markers.pdf")
+    dotplot = sc.pl.dotplot(subset, figure_markers, groupby="leiden",
+                            gene_symbols="gene_label", use_raw=False,
+                            standard_scale=None, show=False, return_fig=True,
+                            var_group_rotation=0)
+    axes = dotplot.get_axes()
+    for label in axes["mainplot_ax"].get_xticklabels():
+        label.set_fontstyle("italic")
+    save_figure(axes["mainplot_ax"].figure, figures_dir / f"{name}_figure1_markers.pdf")
     plt.close("all")
 
     # Plot Cfh and C3 individually and across clusters (unscaled mean log expression)
@@ -278,7 +295,7 @@ for name, group in populations.items():
 
     fig, ax = plt.subplots(figsize=(10, 10), facecolor="white")
     ax.scatter(*subset.obsm["X_umap"].T, c=colors, s=0.75, rasterized=True)
-    ax.set(title=f"{name}: Cfh and C3 expression", xlabel="UMAP 1", ylabel="UMAP 2",
+    ax.set(xlabel="UMAP 1", ylabel="UMAP 2",
            xticks=[], yticks=[])
     ax.grid(False)
     # The legend shows relative expression within this population
@@ -294,7 +311,9 @@ for name, group in populations.items():
     legend.set(xlabel="Cfh", ylabel="C3", xticks=[0, 1], yticks=[0, 1],
                xticklabels=[f"{minimum[0]:.2f}", f"{minimum[0]+span[0]:.2f}"],
                yticklabels=[f"{minimum[1]:.2f}", f"{minimum[1]+span[1]:.2f}"])
-    legend.tick_params(labelsize=7)
+    legend.xaxis.label.set_fontstyle("italic")
+    legend.yaxis.label.set_fontstyle("italic")
+    legend.tick_params(labelsize=8)
     save_figure(fig, figures_dir / f"{name}_Cfh_C3_bivariate.pdf")
     plt.close(fig)
 
