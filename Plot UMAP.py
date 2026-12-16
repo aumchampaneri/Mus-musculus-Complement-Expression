@@ -11,6 +11,18 @@ accessory_dir = project_dir / "Accessory Data"
 figures_dir = project_dir / "figures"
 figures_dir.mkdir(parents=True, exist_ok=True)
 
+# Editable vector exports (Matplotlib and Scanpy documentation).
+# Keep existing plot styling and preserve scatter points as vector objects.
+sc.set_figure_params(scanpy=False, vector_friendly=False)
+plt.rcParams["pdf.fonttype"] = 42
+plt.rcParams["svg.fonttype"] = "none"
+
+def save_figure(fig, path):
+    path = Path(path)
+    for extension in [".pdf", ".svg"]:
+        fig.savefig(path.with_suffix(extension), bbox_inches="tight", dpi=300)
+
+
 # Load the processed data -- Load only the dataset you want to plot
 adata = sc.read_h5ad(project_dir / "Data Files" / "Mouse_Census_Brain_PP.h5ad")
 
@@ -48,14 +60,14 @@ This code will plot UMAP for the processed data and color the points by cell typ
 '''
 
 # Plot UMAP colored by cell type
-sc.pl.umap(adata,
-           color='cell_type',
-           save='_cell-type.pdf')
+sc.pl.umap(adata, color='cell_type', show=False)
+save_figure(plt.gcf(), figures_dir / "umap_cell-type.pdf")
+plt.close("all")
 
 # Plot the UMAP colored by tissue type
-sc.pl.umap(adata,
-           color=['cell_type_group'],
-           save='_cell-type-group.pdf')
+sc.pl.umap(adata, color=['cell_type_group'], show=False)
+save_figure(plt.gcf(), figures_dir / "umap_cell-type-group.pdf")
+plt.close("all")
 
 #%%
 '''
@@ -213,7 +225,7 @@ def umap_gene_expression(adata, disease, gene1, gene2, gene_dict, save_path=None
 
     # Save or show plot
     if save_path:
-        plt.savefig(save_path, bbox_inches='tight')
+        save_figure(fig, save_path)
     else:
         plt.show()
 
