@@ -11,11 +11,13 @@ accessory_dir = project_dir / "Accessory Data"
 figures_dir = project_dir / "figures"
 figures_dir.mkdir(parents=True, exist_ok=True)
 
-# Editable vector exports (Matplotlib and Scanpy documentation).
-# Keep existing plot styling and preserve scatter points as vector objects.
-sc.set_figure_params(scanpy=False, vector_friendly=False)
+# Hybrid exports: rasterize dense Scanpy UMAP scatter layers, not text.
+# Dotplots remain vector graphics; custom UMAP scatters are rasterized below.
+sc.set_figure_params(scanpy=False, vector_friendly=True, dpi_save=300)
 plt.rcParams["pdf.fonttype"] = 42
 plt.rcParams["svg.fonttype"] = "none"
+plt.rcParams["svg.image_inline"] = True
+plt.rcParams["pdf.compression"] = 9
 
 def save_figure(fig, path):
     path = Path(path)
@@ -173,7 +175,7 @@ def umap_gene_expression(adata, disease, gene1, gene2, gene_dict, save_path=None
     # Scatter plot of UMAP results
     ax_umap.scatter(
         adata.obsm['X_umap'][:, 0], adata.obsm['X_umap'][:, 1],
-        c=scatter_colors, s=0.75, alpha=1.0
+        c=scatter_colors, s=0.75, alpha=1.0, rasterized=True
     )
 
     # Set title and axis labels
