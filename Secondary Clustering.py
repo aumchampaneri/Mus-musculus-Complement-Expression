@@ -255,11 +255,21 @@ for name, group in populations.items():
     if subset.obs["leiden"].nunique() < 2:
         raise ValueError(f"Only one cluster found for {name}; review clustering resolution")
 
-    # # Plot the new UMAP with subclusters and dataset composition
-    # sc.pl.umap(subset, color=["leiden", "dataset_id"],
-    #            legend_loc="right margin", show=False)
-    # save_figure(plt.gcf(), figures_dir / f"{name}_subclusters.pdf")
-    # plt.close("all")
+    # Supplementary UMAP: use the same embedding and Leiden IDs as the dotplot.
+    fig, ax = manuscript_umap()
+    sc.pl.umap(subset, color="leiden", title="", ax=ax,
+               legend_loc="on data", legend_fontsize=8,
+               legend_fontweight="bold", legend_fontoutline=1, show=False)
+    format_umap(ax, subset.obsm["X_umap"])
+    # Match the frameless UMAPs in the assembled manuscript figure.
+    ax.set(xlabel="", ylabel="")
+    for spine in ax.spines.values():
+        spine.set_visible(False)
+    export_region(fig, figures_dir / f"{name}_leiden_panel.pdf", [ax])
+    plt.close(fig)
+
+    # Optional dataset-of-origin UMAP (not needed for the current figure).
+    # plot_cell_types(subset, "dataset_id", figures_dir / f"{name}_dataset.pdf")
 
     # Plot the original cell types separately
     plot_cell_types(subset, "cell_type", figures_dir / f"{name}_cell_types.pdf")
