@@ -11,11 +11,13 @@ accessory_dir = project_dir / "Accessory Data"
 figures_dir = project_dir / "figures"
 figures_dir.mkdir(parents=True, exist_ok=True)
 
-# Editable vector exports (Matplotlib and Scanpy documentation).
-# Keep existing plot styling and preserve scatter points as vector objects.
-sc.set_figure_params(scanpy=False, vector_friendly=False)
+# Hybrid exports: rasterize dense Scanpy UMAP scatter layers, not text.
+# Dotplots remain vector graphics; custom UMAP scatters are rasterized below.
+sc.set_figure_params(scanpy=False, vector_friendly=True, dpi_save=300)
 plt.rcParams["pdf.fonttype"] = 42
 plt.rcParams["svg.fonttype"] = "none"
+plt.rcParams["svg.image_inline"] = True
+plt.rcParams["pdf.compression"] = 9
 
 def save_figure(fig, path):
     path = Path(path)
@@ -275,7 +277,7 @@ for name, group in populations.items():
     colors = np.clip(np.column_stack([white + x, white, white + y]), 0, 1)
 
     fig, ax = plt.subplots(figsize=(10, 10), facecolor="white")
-    ax.scatter(*subset.obsm["X_umap"].T, c=colors, s=0.75)
+    ax.scatter(*subset.obsm["X_umap"].T, c=colors, s=0.75, rasterized=True)
     ax.set(title=f"{name}: Cfh and C3 expression", xlabel="UMAP 1", ylabel="UMAP 2",
            xticks=[], yticks=[])
     ax.grid(False)
