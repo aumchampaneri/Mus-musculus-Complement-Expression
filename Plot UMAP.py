@@ -13,16 +13,29 @@ figures_dir.mkdir(parents=True, exist_ok=True)
 
 # Hybrid exports: rasterize dense Scanpy UMAP scatter layers, not text.
 # Dotplots remain vector graphics; custom UMAP scatters are rasterized below.
-sc.set_figure_params(scanpy=False, vector_friendly=True, dpi_save=300)
-plt.rcParams["pdf.fonttype"] = 42
-plt.rcParams["svg.fonttype"] = "none"
-plt.rcParams["svg.image_inline"] = True
-plt.rcParams["pdf.compression"] = 9
+sc.set_figure_params(scanpy=False, vector_friendly=True, dpi_save=600)
+plt.rcParams.update({
+    "font.family": "sans-serif",
+    "font.sans-serif": ["Arial", "Helvetica", "DejaVu Sans"],
+    "font.size": 8,
+    "axes.labelsize": 8,
+    "axes.titlesize": 9,
+    "axes.linewidth": 0.6,
+    "xtick.labelsize": 8,
+    "ytick.labelsize": 8,
+    "legend.fontsize": 8,
+    "pdf.fonttype": 42,
+    "pdf.compression": 9,
+    "svg.fonttype": "none",
+    "svg.image_inline": True,
+    "savefig.dpi": 600,
+    "savefig.facecolor": "white"
+})
 
 def save_figure(fig, path):
     path = Path(path)
     for extension in [".pdf", ".svg"]:
-        fig.savefig(path.with_suffix(extension), bbox_inches="tight", dpi=300)
+        fig.savefig(path.with_suffix(extension), bbox_inches="tight", dpi=600)
 
 
 # Load the processed data -- Load only the dataset you want to plot
@@ -62,12 +75,12 @@ This code will plot UMAP for the processed data and color the points by cell typ
 '''
 
 # Plot UMAP colored by cell type
-sc.pl.umap(adata, color='cell_type', show=False)
+sc.pl.umap(adata, color='cell_type', title='', show=False)
 save_figure(plt.gcf(), figures_dir / "umap_cell-type.pdf")
 plt.close("all")
 
 # Plot the UMAP colored by tissue type
-sc.pl.umap(adata, color=['cell_type_group'], show=False)
+sc.pl.umap(adata, color=['cell_type_group'], title='', show=False)
 save_figure(plt.gcf(), figures_dir / "umap_cell-type-group.pdf")
 plt.close("all")
 
@@ -179,7 +192,6 @@ def umap_gene_expression(adata, disease, gene1, gene2, gene_dict, save_path=None
     )
 
     # Set title and axis labels
-    ax_umap.set_title(f'{gene1} and {gene2} Expression in Cells')
     ax_umap.set_xlabel('UMAP 1')
     ax_umap.set_ylabel('UMAP 2')
     ax_umap.grid(False)
@@ -190,7 +202,7 @@ def umap_gene_expression(adata, disease, gene1, gene2, gene_dict, save_path=None
     for spine in ax_umap.spines.values():
         spine.set_visible(True)
         spine.set_color('black')
-        spine.set_linewidth(1.2)
+        spine.set_linewidth(0.6)
 
     # Add legend for the color scale
     legend_width, legend_height = 0.09, 0.09
@@ -207,23 +219,22 @@ def umap_gene_expression(adata, disease, gene1, gene2, gene_dict, save_path=None
                      origin='lower', extent=[g1_min, g1_max, g2_min, g2_max])
 
     # Set legend labels
-    g1_ticks = np.linspace(g1_min, g1_max, num=5)
+    g1_ticks = np.linspace(g1_min, g1_max, num=2)
     g2_ticks = np.linspace(g2_min, g2_max, num=5)
 
     ax_legend.set_xticks(g1_ticks)
     ax_legend.set_yticks(g2_ticks)
-    ax_legend.set_xticklabels([f"{val:.2f}" for val in g1_ticks], fontsize=6)
-    ax_legend.set_yticklabels([f"{val:.2f}" for val in g2_ticks], fontsize=6)
+    ax_legend.set_xticklabels([f"{val:.2f}" for val in g1_ticks], fontsize=8)
+    ax_legend.set_yticklabels([f"{val:.2f}" for val in g2_ticks], fontsize=8)
 
-    ax_legend.set_xlabel(f'{gene1} Expression', fontsize=6)
-    ax_legend.set_ylabel(f'{gene2} Expression', fontsize=6)
-    ax_legend.set_title('Expression Level Legend', fontsize=6)
+    ax_legend.set_xlabel(gene1, fontsize=8, fontstyle='italic')
+    ax_legend.set_ylabel(gene2, fontsize=8, fontstyle='italic')
     ax_legend.grid(False)
 
     for spine in ax_legend.spines.values():
         spine.set_visible(True)
         spine.set_color('black')
-        spine.set_linewidth(1)
+        spine.set_linewidth(0.6)
 
     # Save or show plot
     if save_path:
