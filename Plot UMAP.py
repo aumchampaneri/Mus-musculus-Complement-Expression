@@ -74,7 +74,7 @@ def export_region(fig, path, artists):
 
 def export_umap_parts(fig, ax, legend, path):
     path = Path(path)
-    save_figure(fig, path)
+    # save_figure(fig, path)  # Optional combined figure
     export_region(fig, path.with_stem(path.stem + "_legend"), [legend])
     legend.set_visible(False)
     export_region(fig, path.with_stem(path.stem + "_panel"), [ax])
@@ -126,7 +126,7 @@ This code will plot UMAP for the processed data and color the points by cell typ
 '''
 
 # Plot UMAP colored by cell type
-plot_cell_types(adata, "cell_type", figures_dir / "umap_cell-type.pdf")
+# plot_cell_types(adata, "cell_type", figures_dir / "umap_cell-type.pdf")
 
 # Plot the UMAP colored by tissue type
 plot_cell_types(adata, "cell_type_group", figures_dir / "umap_cell-type-group.pdf")
